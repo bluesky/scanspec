@@ -967,7 +967,7 @@ spec = Sync(
 
 # Flyscan, multi-rate — SAXS/WAXS as the group's own detectors, encoders
 # as a 10x-faster follower.
-spec: Sync[str, str, Never] = Sync(
+spec = Sync(
     Product(Linspace("y", 0, 5, 50), ~Linspace("x", 0, 10, 100)),
     fly=True,
     trigger_group=TriggerGroup(
@@ -1053,18 +1053,18 @@ spec_group = TriggerGroup(
     livetime=0.003, deadtime=0.001,
 )
 
-diff_acq: Sync[str, str, Never] = Sync(
+diff_acq = Sync(
     Static("e", 7.0), trigger_group=diff_group, stream_name="diff",
 )
 # ~ snakes the sweep, so Repeat's second pass runs it back down.
-spec_sweep: Sync[str, str, Never] = Sync(
+spec_sweep = Sync(
     Repeat(~Linspace("e", 7.0, 7.1, 1000), num=2),
     fly=True, trigger_group=spec_group, stream_name="spec",
 )
 
 # 200 iterations of: step to e=7.0 (1 diffraction frame), fly e 7.0->7.1
 # (1000 spectroscopy frames), fly e 7.1->7.0 (1000 spectroscopy frames).
-inner: Repeat[str, str, Never] = Repeat(diff_acq.concat(spec_sweep), num=200)
+inner = Repeat(diff_acq.concat(spec_sweep), num=200)
 spec = Monitors(inner, monitors=[MonitorStream("temperature", "tc1")])
 scan = spec.compile()
 
@@ -1081,7 +1081,8 @@ scan = spec.compile()
 Pyright infers `DetectorT` from `Sync.trigger_group=` and `MonitorT` from
 `Monitors.monitors=`. A bare `Sync(...)` has nothing that mentions
 `MonitorT`, so it infers `MonitorT=Never` (a PEP 696 `TypeVar` default);
-wrapping it in `Monitors` then takes `MonitorT` from `monitors=` alone. The
+wrapping it in `Monitors` then takes `MonitorT` from `monitors=` alone.
+Likewise a `Sync` without a `trigger_group` infers `DetectorT=Never`. The
 type parameters exist for static analysis only — no runtime generic
 parameterization is required by Pydantic.
 
@@ -1104,10 +1105,9 @@ wrapped = Monitors(
 )
 ```
 
-Explicit `Sync[...]` annotation is still needed on the rare construction
-pyright can't see through at all — e.g. `spec=` built from a `Repeat`-of-
-`Concat`-of-`Sync`s chain, where `DetectorT` can't be tracked through the
-combinators (see the multi-stream example above).
+The types flow through the combinators too: the multi-stream example
+above infers `Repeat[str, str, Never]` for its `Repeat`-of-`Concat`-of-`Sync`s
+chain with no annotation.
 
 See `tests/scanspec/v2/test_type_inference.py` for pyright assertions.
 
