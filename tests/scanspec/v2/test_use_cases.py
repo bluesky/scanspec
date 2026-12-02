@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Never, cast
+from typing import Never
 
 import numpy as np
 import pytest
@@ -62,10 +62,7 @@ def test_linspace_step_scan():
 def test_linspace_fly_scan():
     """Sync(fly=True, Linspace(x, 0, 1, 5)) — one fly window."""
     linspace = Linspace("x", 0, 1, 5)
-    scan = cast(
-        Scan[str, Never, Never],
-        Sync(linspace, fly=True, duration=1.0).compile(),
-    )
+    scan = Sync(linspace, fly=True, duration=1.0).compile()
     windows = list(scan)
     assert len(windows) == 1
 
@@ -121,10 +118,7 @@ def test_spiral_step_scan():
 
 def test_spiral_fly_scan():
     """Sync(fly=True, Spiral(...)) — one fly window covering all 10 spiral points."""
-    scan = cast(
-        Scan[str, Never, Never],
-        Sync(Spiral("x", 0, 5, 2, "y", 10, 10), fly=True, duration=1.0).compile(),
-    )
+    scan = Sync(Spiral("x", 0, 5, 2, "y", 10, 10), fly=True, duration=1.0).compile()
     windows = list(scan)
     assert len(windows) == 1
 

@@ -5,16 +5,44 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from math import isclose, prod
-from typing import Any, Generic, Never, Self
+from typing import Annotated, Any, Generic, Never, Self
 from typing import TypeVar as StdTypeVar
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, GetCoreSchemaHandler, model_validator
+from pydantic_core import CoreSchema, core_schema
 from typing_extensions import TypeVar
 
 AxisT = StdTypeVar("AxisT")
-DetectorT = StdTypeVar("DetectorT")
+DetectorT = TypeVar("DetectorT", default=Never)
 MonitorT = TypeVar("MonitorT", default=Never)
+_T = StdTypeVar("_T")
+
+
+class _NeverAsAny:
+    """Pydantic schema hook for a detector or monitor identifier.
+
+    ``DetectorT`` and ``MonitorT`` default to ``Never`` so pyright infers a
+    motion-only spec without an annotation. A model built unparametrized
+    (e.g. ``Concat(left=self, right=other)``) resolves them to ``Never``,
+    which pydantic has no schema for: accept any identifier there. Any other
+    identifier type keeps its normal schema, so ``Sync[str, str, str](...)``
+    still validates its identifiers.
+    """
+
+    @classmethod
+    def __get_pydantic_core_schema__(
+        cls, source: Any, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        # An unparametrized model passes the TypeVar itself, whose default
+        # pydantic would resolve to Never.
+        if source is Never or getattr(source, "__default__", None) is Never:
+            return core_schema.any_schema()
+        return handler(source)
+
+
+_Id = Annotated[_T, _NeverAsAny]
+"""A detector or monitor identifier of type ``_T``; see ``_NeverAsAny``."""
 
 
 @dataclass(frozen=True)
@@ -35,7 +63,7 @@ class TriggerRepeat(Generic[DetectorT]):
     before compile() -- see ADR 0008).
     """
 
-    detectors: frozenset[DetectorT]
+    detectors: frozenset[_Id[DetectorT]]
     repeats: int
     livetime: float
     deadtime: float
@@ -74,7 +102,7 @@ class TriggerFollower(BaseModel, Generic[DetectorT]):
 
     model_config = ConfigDict(frozen=True)
 
-    detectors: frozenset[DetectorT]
+    detectors: frozenset[_Id[DetectorT]]
     exposures_per_collection: int
     collections_per_event: int
     livetime: float | None
@@ -113,7 +141,7 @@ class TriggerGroup(BaseModel, Generic[DetectorT]):
 
     model_config = ConfigDict(frozen=True)
 
-    detectors: frozenset[DetectorT]
+    detectors: frozenset[_Id[DetectorT]]
     exposures_per_collection: int
     collections_per_event: int
     livetime: float | None
@@ -513,7 +541,7 @@ class DetectorGroup(Generic[DetectorT]):
     collections_per_event: int
     livetime: float | None  # None means ophyd-async sets it
     deadtime: float | None  # None means ophyd-async sets it
-    detectors: list[DetectorT]
+    detectors: list[_Id[DetectorT]]
 
     @property
     def exposures_per_event(self) -> int:
@@ -576,7 +604,7 @@ class MonitorStream(Generic[MonitorT]):
     """
 
     name: str
-    detector: MonitorT
+    detector: _Id[MonitorT]
 
 
 def _iter_with_outer(

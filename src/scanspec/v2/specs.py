@@ -69,9 +69,10 @@ from .core import (
 )
 
 AxisT = StdTypeVar("AxisT")
-DetectorT = StdTypeVar("DetectorT")
+DetectorT = TypeVar("DetectorT", default=Never)
 MonitorT = TypeVar("MonitorT", default=Never)
 _BoundedAxisT = StdTypeVar("_BoundedAxisT")
+_OtherDetectorT = StdTypeVar("_OtherDetectorT")
 
 
 def _discriminate_by_type(obj: Any) -> str | None:
@@ -194,19 +195,12 @@ class Spec(BaseModel, Generic[AxisT, DetectorT, MonitorT], metaclass=PosargsMeta
     ``PosargsMeta``.  The ``type`` computed field is included in JSON
     serialisation and drives the discriminated-union deserialiser.
 
-    ``arbitrary_types_allowed`` is required because ``MonitorT`` defaults to
-    ``Never`` (PEP 696) so pyright can infer it when a bare ``Sync(...)``
-    is constructed without a ``Monitors`` wrapper; pydantic-core cannot
-    generate a schema for ``Never`` itself when a subclass is built
-    unparametrized
-    (e.g. ``Zip(left=self, right=other)`` inside the combinator methods
-    below), and this is the fix pydantic's own error message recommends.
-    Concretely-parametrized construction (``Sync[str, str, str](...)``,
-    or inference from a concrete ``Monitors`` wrapper) is unaffected -- full
-    validation still applies there.
+    ``DetectorT`` and ``MonitorT`` default to ``Never`` (PEP 696), so
+    pyright infers a motion-only spec, or one without a ``Monitors``
+    wrapper, with no annotation.
     """
 
-    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+    model_config = ConfigDict(frozen=True)
 
     @computed_field
     @property
@@ -231,10 +225,18 @@ class Spec(BaseModel, Generic[AxisT, DetectorT, MonitorT], metaclass=PosargsMeta
         return Zip(left=self, right=other)
 
     def concat(
-        self, other: Spec[AxisT, DetectorT, MonitorT]
-    ) -> Concat[AxisT, DetectorT, MonitorT]:
-        """Concatenate ``self`` then ``other``."""
-        return Concat(left=self, right=other)
+        self, other: Spec[AxisT, _OtherDetectorT, MonitorT]
+    ) -> Concat[AxisT, DetectorT | _OtherDetectorT, MonitorT]:
+        """Concatenate ``self`` then ``other``.
+
+        The result's detectors are both sides' detectors, so a motion-only
+        side (``Never``) concatenates with one that has detectors.
+        """
+        # Spec's type parameters are invariant, so the two sides only meet
+        # in the widened detector type through Any; specs are frozen, so
+        # widening is safe.
+        concat: Concat[Any, Any, Any] = Concat(left=self, right=other)
+        return concat
 
     def compile(self) -> Scan[AxisT, DetectorT, MonitorT]:
         """Compile this spec into a Scan.  Subclasses override.

@@ -19,6 +19,12 @@ Three type parameters are used throughout:
 - `MonitorT` — the type used to identify continuously-monitored detectors.
   Only appears on `Spec` and `Scan` — never on `Window`.
 
+`DetectorT` and `MonitorT` default to `Never`, so a spec without detectors or
+monitors needs no annotation:
+`Sync(Linspace("x", 0, 1, 5), fly=True, duration=0.1)` is a
+`Sync[str, Never, Never]`. `a.concat(b)` takes both sides' detectors, so a
+motion-only `Sync` concatenates with one that has a `trigger_group`.
+
 `Spec[AxisT, DetectorT, MonitorT]` — base class for all scan specs.
 `Sync[AxisT, DetectorT, MonitorT]` — concrete `Spec` subclass: wraps a motion spec + binds detector triggering, producing one windowed stream when it has a `trigger_group` and none otherwise.
 `Monitors[AxisT, DetectorT, MonitorT]` / `ContinuousStreams[AxisT, DetectorT, MonitorT]` — outermost wrapper `Spec` subclasses (ADR 0009) that attach scan-wide monitors / continuous streams to the whole compiled tree.
@@ -38,13 +44,14 @@ Three type parameters are used throughout:
 ```python
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Generic, Iterator, TypeVar
+from typing import Generic, Iterator, Never
 import numpy as np
 from pydantic import BaseModel, ConfigDict
+from typing_extensions import TypeVar
 
 AxisT = TypeVar("AxisT")
-DetectorT = TypeVar("DetectorT")
-MonitorT = TypeVar("MonitorT")
+DetectorT = TypeVar("DetectorT", default=Never)
+MonitorT = TypeVar("MonitorT", default=Never)
 
 
 @dataclass(frozen=True)
