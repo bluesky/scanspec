@@ -483,7 +483,9 @@ Principles (agreed, ADR 0007 context):
   arguments are `>= 0`): the window must have trigger repeats, the index
   must not pass them, and it must fall on an event boundary (a multiple of
   `exposures_per_event` into the in-progress sequence), since a fresh scan
-  can't start part way through an event. An index equal to the window's
+  can't start part way through an event. Part way through a fly window, the
+  window must also have exactly one trigger sequence, so its repeats are one
+  even sweep (always true of `compile()` output). An index equal to the window's
   repeats means every exposure is done: iteration resumes at the next window,
   as `with_start(window + 1)` would — unless the window ends in a blank,
   which the pause may have landed in. Like any blank, it is replayed in
@@ -507,12 +509,15 @@ Principles (agreed, ADR 0007 context):
   would replay all of them, not just the one the pause landed in —
   currently unreachable via `compile()`, worth revisiting if a
   variable-spacing authoring surface is ever built (§11).
-- Intra-window resume works regardless of how many entries a window's
-  `trigger_sequences` list contains — `_truncate_trigger_sequence` walks the
-  flat list, counting completed root-level repeats across all of them. (This
-  was a real restriction under the pre-ADR-0007 `TriggerGroup` model —
-  unrelated to ADR 0008's authoring `TriggerGroup` — which required exactly
-  one group per window.)
+- Intra-window resume of a step window works however many entries its
+  `trigger_sequences` list contains: `_truncate_trigger_sequence` walks the
+  flat list, counting completed root-level repeats across all of them. A
+  fly window resumes part way through only with exactly one entry, since
+  its motion is advanced by `trigger_index / repeats`, which is the right
+  point only for one even sweep. `compile()` always emits one entry per
+  fly window, so only hand-built windows hit this. Advancing by elapsed
+  time instead is an option to consider if a variable-spacing authoring
+  surface is built (§11).
 - Within a window, safe pause points are **checkpoints** at root-level
   repeat boundaries. ADR 0007 proposes gating each root repeat on a
   Bluesky-held bit (BITB) in the PandA sequencer table. When the bit

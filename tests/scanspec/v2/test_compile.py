@@ -1033,6 +1033,17 @@ def test_with_start_fly_trailing_blank_holds_axes_at_sweep_end():
     assert w1.previous is w0
 
 
+def test_with_start_mid_fly_window_with_several_sequences_raises():
+    # A blank after the live repeats means 5 of 10 repeats is not halfway
+    # through the motion, so there is no right point to restart it from.
+    # compile() makes no blanks, so append one to a compiled fly scan.
+    sc = _fly_x()
+    (fly,) = sc.generators
+    fly.trigger_sequences.append(_TRAILING_BLANK)
+    with pytest.raises(ValueError, match="not one even sweep"):
+        windows(sc.with_start(0, 5))
+
+
 def test_with_start_exactly_at_end_is_empty():
     sc = Linspace("x", 0.0, 10.0, 5).compile()  # 5 step windows
     assert windows(sc.with_start(5)) == []

@@ -841,9 +841,10 @@ class Scan(Generic[AxisT, DetectorT, MonitorT]):
         remaining work (see ``__iter__``). *trigger_index* counts completed
         root-level trigger repeats of window *window*; it must fall on an
         event boundary, and equal to the window's repeats it means "start at
-        the next window", after replaying any blank the window ends in. A
-        start past the end of the scan raises on iteration; exactly at the
-        end it yields nothing.
+        the next window", after replaying any blank the window ends in.
+        Part way through a fly window, the window must have exactly one
+        trigger sequence, else iteration raises. A start past the end of
+        the scan raises on iteration; exactly at the end it yields nothing.
         """
         if window < 0 or trigger_index < 0:
             raise ValueError(
@@ -913,8 +914,10 @@ class Scan(Generic[AxisT, DetectorT, MonitorT]):
         Otherwise returns None, so iteration resumes at the next window.
         Raises when *trigger_index* can't be a checkpoint of this window: it
         has no live repeats, *trigger_index* is past them, or it stops part
-        way through an event.  A moving window's motion is advanced to the
-        resume point.
+        way through an event.  A fly window's motion is advanced to the
+        resume point; that also raises when the window has more than one
+        trigger sequence (e.g. a blank before or after its live repeats),
+        since its repeats are then not one even sweep.
         """
         live = _live_repeats(window.trigger_sequences)
         if live == 0:
@@ -951,9 +954,16 @@ class Scan(Generic[AxisT, DetectorT, MonitorT]):
                     "event); resume only at an event boundary"
                 )
         if window.moving_axes:
+            # TODO: consider advancing by elapsed time (completed sequences'
+            # durations plus completed repeats, over the window's duration)
+            # instead of trigger_index / live, so a fly window with
+            # several sequences could resume mid-window. compile() emits one
+            # sequence per fly window, so only hand-built windows reach
+            # this raise; revisit with a variable-spacing authoring surface
+            # (PRD §11).
             if len(window.trigger_sequences) != 1:
                 raise ValueError(
-                    f"cannot resume part way through moving window {window_idx}: "
+                    f"cannot resume part way through fly window {window_idx}: "
                     "its trigger sequences are not one even sweep"
                 )
             window = _advanced_window(window, trigger_index / live)

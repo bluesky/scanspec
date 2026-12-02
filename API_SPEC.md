@@ -392,7 +392,9 @@ class Scan(Generic[AxisT, DetectorT, MonitorT]):
         `trigger_index` must fall on an event boundary within the window's
         repeats, or iteration raises; equal to the repeats, it resumes at
         the next window, after replaying any blank the window ends in (a
-        blank-only first window, with no moving axes). A start exactly at
+        blank-only first window, with no moving axes). Part way through a
+        fly window, the window must have exactly one trigger sequence, or
+        iteration raises. A start exactly at
         the end of the scan yields nothing; past the end, iteration raises.
         Used for pause/resume —
         constructs a new Scan from a known progress point rather than
